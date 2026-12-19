@@ -1,0 +1,17 @@
+# A quick end-to-end check on 20 downloaded slides, one seed, three folds. Same data folders.
+base: tcga_nsclc.yaml
+run_name: smoke
+data:
+  limit_slides: 20
+tiling:
+  max_tiles: 500
+encoders: [dinov2_vitb14]
+train:
+  epochs: 3
+  min_epochs: 1
+eval:
+  k_folds: 3
+  seeds: [0]
+  n_boot: 200
+probe:
+  min_slides: 2

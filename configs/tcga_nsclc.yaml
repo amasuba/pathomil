@@ -1,0 +1,56 @@
+# PathoMIL main configuration: TCGA lung adenocarcinoma (LUAD, label 0) against lung squamous cell
+# carcinoma (LUSC, label 1), diagnostic H&E slides from the GDC.
+run_name: nsclc_v1
+
+paths:
+  # Everything large lives under PATHOMIL_DATA (set it on the Titan to a disk with about 1.5 TB free).
+  meta: ${PATHOMIL_DATA}/meta          # gdc_manifest.txt, slides.csv
+  slides: ${PATHOMIL_DATA}/slides      # gdc-client download target (<file_id>/<file_name>.svs)
+  coords: ${PATHOMIL_DATA}/coords      # one tile grid per slide
+  features: ${PATHOMIL_DATA}/features  # <encoder>/<slide_id>.h5
+  runs: ${PATHOMIL_DATA}/runs          # predictions, ledgers, reports
+
+data:
+  projects: [TCGA-LUAD, TCGA-LUSC]
+  labels: {TCGA-LUAD: 0, TCGA-LUSC: 1}
+  limit_slides: null                   # e.g. 20 for a smoke test
+
+tiling:
+  tile_px: 256          # tile edge at target_mpp
+  target_mpp: 0.5       # microns per pixel (about 20x)
+  encoder_px: 224       # tiles are resized to this before the encoder
+  thumb_mpp: 8.0        # resolution of the thumbnail used for the tissue mask
+  min_tissue: 0.5       # minimum tissue fraction of a tile
+  max_tiles: null       # cap per slide (null keeps all)
+  seed: 0
+
+encoders: [dinov2_vitb14, uni2_h]     # add imagenet_vitb16 as a supervised control, uni as an alternative
+
+extract:
+  device: cuda
+  batch_size: 256       # lower to 128 for uni2_h on a 24 GB card if memory runs out
+  workers: 8
+  amp: true
+
+train:
+  aggregator: abmil     # abmil, or meanpool as the control aggregator
+  hidden: 256
+  dropout: 0.25
+  lr: 0.0001
+  weight_decay: 0.0001
+  epochs: 30
+  min_epochs: 8
+  patience: 6           # epochs without a better validation AUC before stopping
+  accumulate: 8         # slides per optimiser step
+  max_instances: 8000   # tiles sampled per slide per training step (all tiles at test)
+  cache_features: false # true keeps every bag in RAM (about 25 GB for uni2_h on all slides)
+
+eval:
+  k_folds: 5
+  split_seed: 2027      # fixes the outer folds, shared by every encoder and seed
+  seeds: [0, 1, 2, 3, 4]
+  val_frac: 0.2         # inner validation split for early stopping, grouped like the scheme
+  n_boot: 2000
+
+probe:
+  min_slides: 10        # sites with fewer slides are left out of the site probe
